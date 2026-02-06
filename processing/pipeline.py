@@ -51,6 +51,15 @@ class ProcessingPipeline(QThread):
                 self.finished.emit(self.recording_id)
                 return
 
+            # Generate descriptive title from transcript
+            try:
+                transcript_text = "\n".join(s.text for s in transcript_segments)
+                title = AnalysisService().generate_title(transcript_text)
+                rec.title = title
+                self.db.update_recording(rec)
+            except Exception as e:
+                print(f"Title generation failed, keeping default: {e}")
+
             # Stage 2: Diarization
             self.progress.emit("Анализ спикеров...", -1)
             try:

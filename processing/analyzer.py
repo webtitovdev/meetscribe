@@ -49,6 +49,18 @@ class AnalysisService:
         response = self._query_ollama(prompt)
         return self._parse_response(response)
 
+    def generate_title(self, transcript_text: str) -> str:
+        """Generate a short descriptive title (3-5 words) from transcript."""
+        snippet = transcript_text[:500] + ("..." if len(transcript_text) > 500 else "")
+        prompt = (
+            f"Транскрипт:\n{snippet}\n\n"
+            "Придумай очень короткое название (3-5 слов) для этой записи. "
+            "Ответь ТОЛЬКО названием, без кавычек и пояснений."
+        )
+        resp = self._query_ollama(prompt, retries=1)
+        title = resp.strip().strip('"\'').split('\n')[0]
+        return title[:60] if title else "Без названия"
+
     def _format_transcript(self, segments: list[DiarizedSegment]) -> str:
         lines = []
         for seg in segments:

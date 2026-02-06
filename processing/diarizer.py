@@ -44,8 +44,48 @@ def _prepare_wav_16khz_mono(audio_path: str) -> str:
 
 
 class DiarizationService:
+    MAX_SPEAKERS = 10
+
     def __init__(self):
         self.manager = ModelManager()
+
+    def _find_optimal_speakers(self, embeds) -> int:
+        """Determine optimal speaker count via silhouette analysis on embeddings."""
+        from sklearn.cluster import AgglomerativeClustering
+        from sklearn.metrics import silhouette_score, pairwise_distances
+        import inspect
+
+        n_samples = len(embeds)
+        max_k = min(self.MAX_SPEAKERS, n_samples - 1)
+
+        if max_k < 2:
+            return 1
+
+        S = pairwise_distances(embeds, metric="cosine")
+
+        # Detect sklearn API version (affinity renamed to metric in >=1.4)
+        params = inspect.signature(AgglomerativeClustering.__init__).parameters
+        dist_key = "metric" if ("metric" in params and "affinity" not in params) else "affinity"
+
+        best_k = 2
+        best_score = -1
+
+        for k in range(2, max_k + 1):
+            try:
+                model = AgglomerativeClustering(
+                    n_clusters=k, linkage="average", **{dist_key: "precomputed"}
+                )
+                labels = model.fit_predict(S)
+                score = silhouette_score(S, labels, metric="precomputed")
+                print(f"  [Diarization] silhouette k={k}: {score:.3f}")
+                if score > best_score:
+                    best_score = score
+                    best_k = k
+            except Exception:
+                continue
+
+        print(f"[Diarization] Silhouette analysis: best_k={best_k}, score={best_score:.3f}")
+        return best_k
 
     def diarize_and_merge(
         self, audio_path: str, transcript_segments: list[TranscriptSegment]
@@ -56,13 +96,25 @@ class DiarizationService:
         # Convert to 16kHz mono WAV (simple_diarizer requires this)
         converted_path = _prepare_wav_16khz_mono(audio_path)
         try:
-            # num_speakers=2 is the reliable default for meetings.
-            # Auto-detection (num_speakers=None) requires threshold and
-            # can hang on small audio with spectral clustering.
-            segments = diarizer.diarize(
+            # First pass with num_speakers=2 and extra_info to get embeddings
+            result = diarizer.diarize(
                 converted_path,
                 num_speakers=2,
+                extra_info=True,
             )
+            embeds = result['embeds']
+
+            # Find optimal speaker count via silhouette analysis
+            optimal_k = self._find_optimal_speakers(embeds)
+            print(f"[Diarization] Optimal speaker count: {optimal_k}")
+
+            if optimal_k == 2:
+                segments = result['clean_segments']
+            else:
+                segments = diarizer.diarize(
+                    converted_path,
+                    num_speakers=optimal_k,
+                )
         finally:
             Path(converted_path).unlink(missing_ok=True)
 

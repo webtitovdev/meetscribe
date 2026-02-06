@@ -47,8 +47,8 @@ class MainWindow(QMainWindow):
         self.recordings_list.setMaximumWidth(400)
         main_splitter.addWidget(self.recordings_list)
 
-        # Right area: content + chat (vertical split)
-        right_splitter = QSplitter(Qt.Orientation.Vertical)
+        # Center area: tabs + player (vertical split)
+        center_splitter = QSplitter(Qt.Orientation.Vertical)
 
         # Content area with tabs
         from PySide6.QtWidgets import QTabWidget
@@ -57,24 +57,27 @@ class MainWindow(QMainWindow):
         self.analysis_view = AnalysisView(self.db)
         self.tabs.addTab(self.transcript_view, "Транскрипт")
         self.tabs.addTab(self.analysis_view, "Анализ")
-        right_splitter.addWidget(self.tabs)
+        center_splitter.addWidget(self.tabs)
 
-        # Audio player (between tabs and chat)
+        # Audio player (below tabs)
         self.audio_player = AudioPlayerWidget()
-        right_splitter.addWidget(self.audio_player)
+        center_splitter.addWidget(self.audio_player)
 
-        # Chat widget (bottom)
+        center_splitter.setStretchFactor(0, 1)
+        center_splitter.setStretchFactor(1, 0)
+
+        main_splitter.addWidget(center_splitter)
+
+        # Chat widget (right column)
         self.chat_widget = ChatWidget(self.db)
         self.chat_widget.setObjectName("chat_container")
-        right_splitter.addWidget(self.chat_widget)
+        self.chat_widget.setMinimumWidth(280)
+        self.chat_widget.setMaximumWidth(450)
+        main_splitter.addWidget(self.chat_widget)
 
-        right_splitter.setStretchFactor(0, 3)
-        right_splitter.setStretchFactor(1, 0)
-        right_splitter.setStretchFactor(2, 1)
-
-        main_splitter.addWidget(right_splitter)
         main_splitter.setStretchFactor(0, 0)
-        main_splitter.setStretchFactor(1, 1)
+        main_splitter.setStretchFactor(1, 3)
+        main_splitter.setStretchFactor(2, 1)
 
         root_layout.addWidget(main_splitter)
 
