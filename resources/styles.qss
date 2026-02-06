@@ -1,0 +1,458 @@
+/* MeetScribe Dark Theme */
+
+QMainWindow, QWidget {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+    font-family: "Segoe UI", sans-serif;
+    font-size: 13px;
+}
+
+/* Sidebar */
+#sidebar {
+    background-color: #181825;
+    border-right: 1px solid #313244;
+}
+
+#search_input {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+#search_input:focus {
+    border-color: #89b4fa;
+}
+
+/* Recording cards */
+#recording_card {
+    background-color: #1e1e2e;
+    border: 1px solid #313244;
+    border-radius: 8px;
+    padding: 10px;
+    margin: 2px 4px;
+}
+
+#recording_card:hover {
+    background-color: #313244;
+}
+
+#recording_card[selected="true"] {
+    background-color: #313244;
+    border-color: #89b4fa;
+}
+
+#card_title {
+    color: #cdd6f4;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+#card_meta {
+    color: #6c7086;
+    font-size: 11px;
+}
+
+/* Tab widget */
+QTabWidget::pane {
+    border: 1px solid #313244;
+    border-radius: 4px;
+    background-color: #1e1e2e;
+}
+
+QTabBar::tab {
+    background-color: #181825;
+    color: #6c7086;
+    padding: 8px 20px;
+    border: 1px solid #313244;
+    border-bottom: none;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    margin-right: 2px;
+}
+
+QTabBar::tab:selected {
+    background-color: #1e1e2e;
+    color: #89b4fa;
+    border-bottom: 2px solid #89b4fa;
+}
+
+QTabBar::tab:hover:!selected {
+    color: #cdd6f4;
+}
+
+/* Transcript view */
+#transcript_area {
+    background-color: #1e1e2e;
+    border: none;
+    padding: 10px;
+}
+
+#speaker_label {
+    font-weight: bold;
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    margin-top: 8px;
+}
+
+#timestamp_label {
+    color: #6c7086;
+    font-size: 11px;
+}
+
+#segment_text {
+    color: #cdd6f4;
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 2px 0;
+}
+
+/* Analysis view */
+#analysis_section_title {
+    color: #89b4fa;
+    font-size: 15px;
+    font-weight: bold;
+    padding: 8px 0 4px 0;
+    border-bottom: 1px solid #313244;
+    margin-bottom: 6px;
+}
+
+#analysis_text {
+    color: #cdd6f4;
+    font-size: 13px;
+    padding: 4px 0;
+}
+
+#topic_tag {
+    background-color: #313244;
+    color: #89dceb;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+}
+
+#action_item {
+    background-color: #1e1e2e;
+    border-left: 3px solid #f9e2af;
+    padding: 6px 10px;
+    margin: 4px 0;
+    border-radius: 0 4px 4px 0;
+}
+
+#decision_item {
+    background-color: #1e1e2e;
+    border-left: 3px solid #a6e3a1;
+    padding: 6px 10px;
+    margin: 4px 0;
+    border-radius: 0 4px 4px 0;
+}
+
+/* Chat */
+#chat_container {
+    background-color: #181825;
+    border-top: 1px solid #313244;
+}
+
+#chat_messages {
+    background-color: #1e1e2e;
+    border: none;
+}
+
+#chat_input {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+#chat_input:focus {
+    border-color: #89b4fa;
+}
+
+#chat_send_btn {
+    background-color: #89b4fa;
+    color: #1e1e2e;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 16px;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+#chat_send_btn:hover {
+    background-color: #b4d0fb;
+}
+
+#chat_send_btn:disabled {
+    background-color: #45475a;
+    color: #6c7086;
+}
+
+#user_message {
+    background-color: #313244;
+    color: #cdd6f4;
+    padding: 8px 12px;
+    border-radius: 12px 12px 4px 12px;
+    margin: 4px 40px 4px 80px;
+}
+
+#assistant_message {
+    background-color: #1e1e2e;
+    border: 1px solid #313244;
+    color: #cdd6f4;
+    padding: 8px 12px;
+    border-radius: 12px 12px 12px 4px;
+    margin: 4px 80px 4px 40px;
+}
+
+/* Audio player */
+#audio_player {
+    background-color: #181825;
+    border-top: 1px solid #313244;
+    border-bottom: 1px solid #313244;
+}
+
+#play_btn {
+    background-color: #89b4fa;
+    color: #1e1e2e;
+    border: none;
+    border-radius: 16px;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+#play_btn:hover {
+    background-color: #b4d0fb;
+}
+
+#player_time, #player_duration {
+    color: #6c7086;
+    font-size: 11px;
+    font-family: "Consolas", monospace;
+}
+
+#seek_slider::groove:horizontal {
+    background-color: #313244;
+    height: 4px;
+    border-radius: 2px;
+}
+
+#seek_slider::handle:horizontal {
+    background-color: #89b4fa;
+    width: 12px;
+    height: 12px;
+    margin: -4px 0;
+    border-radius: 6px;
+}
+
+#seek_slider::handle:horizontal:hover {
+    background-color: #b4d0fb;
+}
+
+#seek_slider::sub-page:horizontal {
+    background-color: #89b4fa;
+    border-radius: 2px;
+}
+
+/* Recording panel */
+#recording_panel {
+    background-color: #181825;
+    border-bottom: 1px solid #313244;
+    padding: 2px 12px;
+}
+
+#rec_button {
+    background-color: #f38ba8;
+    color: #1e1e2e;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 16px;
+    font-weight: bold;
+    font-size: 13px;
+}
+
+#rec_button:hover {
+    background-color: #f5a0b8;
+}
+
+#rec_button[recording="true"] {
+    background-color: #a6e3a1;
+}
+
+#rec_timer {
+    color: #f38ba8;
+    font-size: 14px;
+    font-weight: bold;
+    font-family: "Consolas", monospace;
+}
+
+#rec_timer[recording="true"] {
+    color: #a6e3a1;
+}
+
+/* Progress bar */
+QProgressBar {
+    background-color: #313244;
+    border: none;
+    border-radius: 4px;
+    height: 6px;
+    text-align: center;
+}
+
+QProgressBar::chunk {
+    background-color: #89b4fa;
+    border-radius: 4px;
+}
+
+/* Scroll bars */
+QScrollBar:vertical {
+    background-color: #181825;
+    width: 8px;
+    border: none;
+}
+
+QScrollBar::handle:vertical {
+    background-color: #45475a;
+    border-radius: 4px;
+    min-height: 20px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: #585b70;
+}
+
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    background-color: #181825;
+    height: 8px;
+    border: none;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: #45475a;
+    border-radius: 4px;
+    min-width: 20px;
+}
+
+/* Buttons */
+QPushButton {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+
+QPushButton:hover {
+    background-color: #45475a;
+}
+
+QPushButton:pressed {
+    background-color: #585b70;
+}
+
+/* Status bar */
+QStatusBar {
+    background-color: #181825;
+    color: #6c7086;
+    border-top: 1px solid #313244;
+    font-size: 12px;
+}
+
+/* Splitter */
+QSplitter::handle {
+    background-color: #313244;
+}
+
+QSplitter::handle:horizontal {
+    width: 1px;
+}
+
+QSplitter::handle:vertical {
+    height: 1px;
+}
+
+/* Tooltips */
+QToolTip {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    padding: 4px 8px;
+    border-radius: 4px;
+}
+
+/* Menu */
+QMenu {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+    border: 1px solid #313244;
+    border-radius: 6px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 24px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background-color: #313244;
+}
+
+/* Wizard */
+QWizard {
+    background-color: #1e1e2e;
+}
+
+QWizardPage {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+}
+
+/* Labels */
+QLabel {
+    color: #cdd6f4;
+}
+
+/* Line edit */
+QLineEdit {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+QLineEdit:focus {
+    border-color: #89b4fa;
+}
+
+/* Combo box */
+QComboBox {
+    background-color: #313244;
+    color: #cdd6f4;
+    border: 1px solid #45475a;
+    border-radius: 6px;
+    padding: 6px 10px;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #1e1e2e;
+    color: #cdd6f4;
+    border: 1px solid #313244;
+    selection-background-color: #313244;
+}
