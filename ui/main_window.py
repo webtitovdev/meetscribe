@@ -92,6 +92,8 @@ class MainWindow(QMainWindow):
         self.recording_panel.recording_finished.connect(self._on_recording_finished)
         self.recording_panel.status_changed.connect(self._on_status_changed)
         self.transcript_view.word_clicked.connect(self.audio_player.seek_to)
+        self.recordings_list.retranscribe_requested.connect(self._on_retranscribe)
+        self.recordings_list.reanalyze_requested.connect(self._on_reanalyze)
 
     def _on_recording_selected(self, recording_id: int):
         self.current_recording_id = recording_id
@@ -113,3 +115,38 @@ class MainWindow(QMainWindow):
 
     def _on_status_changed(self, status: str):
         self.status_label.setText(status)
+
+    def _on_retranscribe(self, recording_id: int):
+        """Re-run full pipeline (transcription + diarization + analysis)."""
+        rec = self.db.get_recording(recording_id)
+        if not rec:
+            return
+        # Clear old data
+        self.db.delete_segments(recording_id)
+        self.db.delete_analysis(recording_id)
+        rec.status = "processing"
+        self.db.update_recording(rec)
+        self.recordings_list.refresh()
+
+        from processing.pipeline import ProcessingPipeline
+        self._pipeline = ProcessingPipeline(self.db, recording_id)
+        self._pipeline.progress.connect(lambda msg, _: self.status_label.setText(msg))
+        self._pipeline.finished.connect(self._on_pipeline_done)
+        self._pipeline.error.connect(lambda err: self.status_label.setText(f"Ошибка: {err}"))
+        self._pipeline.start()
+        self.status_label.setText("Перетранскрибация...")
+
+    def _on_reanalyze(self, recording_id: int):
+        """Re-run only the AI analysis on existing segments."""
+        from processing.pipeline import ReanalyzePipeline
+        self._pipeline = ReanalyzePipeline(self.db, recording_id)
+        self._pipeline.progress.connect(lambda msg, _: self.status_label.setText(msg))
+        self._pipeline.finished.connect(self._on_pipeline_done)
+        self._pipeline.error.connect(lambda err: self.status_label.setText(f"Ошибка: {err}"))
+        self._pipeline.start()
+        self.status_label.setText("Перегенерация анализа...")
+
+    def _on_pipeline_done(self, recording_id: int):
+        self.recordings_list.refresh()
+        self._on_recording_selected(recording_id)
+        self.status_label.setText("Готово")

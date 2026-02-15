@@ -227,6 +227,16 @@ class Database:
         )
         self.conn.commit()
 
+    def delete_segments(self, recording_id: int):
+        """Delete all segments and their words for a recording."""
+        self.conn.execute("DELETE FROM segments WHERE recording_id = ?", (recording_id,))
+        self.conn.commit()
+
+    def delete_analysis(self, recording_id: int):
+        """Delete analysis for a recording."""
+        self.conn.execute("DELETE FROM analysis WHERE recording_id = ?", (recording_id,))
+        self.conn.commit()
+
     # ── Analysis ──
 
     def save_analysis(self, analysis: Analysis):

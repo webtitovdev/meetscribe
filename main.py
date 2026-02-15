@@ -24,8 +24,14 @@ def setup_logging():
     )
 
 
+def get_base_path() -> Path:
+    if getattr(sys, 'frozen', False):
+        return Path(sys._MEIPASS)
+    return Path(__file__).parent
+
+
 def load_stylesheet(app: QApplication):
-    style_path = Path(__file__).parent / "resources" / "styles.qss"
+    style_path = get_base_path() / "resources" / "styles.qss"
     if style_path.exists():
         with open(style_path, "r", encoding="utf-8") as f:
             app.setStyleSheet(f.read())

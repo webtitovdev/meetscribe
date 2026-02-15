@@ -11,6 +11,52 @@ from processing.diarizer import DiarizationService
 from processing.analyzer import AnalysisService
 
 
+class ReanalyzePipeline(QThread):
+    """Re-run only the AI analysis on existing transcript segments."""
+    progress = Signal(str, int)
+    finished = Signal(int)
+    error = Signal(str)
+
+    def __init__(self, db: Database, recording_id: int):
+        super().__init__()
+        self.db = db
+        self.recording_id = recording_id
+
+    def run(self):
+        try:
+            segments = self.db.get_segments(self.recording_id)
+            if not segments:
+                self.error.emit("Нет сегментов для анализа")
+                return
+
+            self.progress.emit("Генерация саммари...", -1)
+
+            from processing.diarizer import DiarizedSegment
+            diarized = [
+                DiarizedSegment(start=s.start_time, end=s.end_time, speaker=s.speaker, text=s.text, words=[])
+                for s in segments
+            ]
+
+            analyzer = AnalysisService()
+            result = analyzer.analyze(diarized)
+
+            analysis = Analysis(
+                recording_id=self.recording_id,
+                summary=result.summary,
+                topics=json.dumps(result.topics, ensure_ascii=False),
+                decisions=json.dumps(result.decisions, ensure_ascii=False),
+                action_items=json.dumps(result.action_items, ensure_ascii=False),
+            )
+            self.db.save_analysis(analysis)
+
+            self.progress.emit("Анализ обновлён", 100)
+            self.finished.emit(self.recording_id)
+
+        except Exception as e:
+            traceback.print_exc()
+            self.error.emit(str(e))
+
+
 class ProcessingPipeline(QThread):
     """Background pipeline: transcribe -> diarize -> analyze."""
     progress = Signal(str, int)    # (stage_name, percent) — percent=-1 for indeterminate

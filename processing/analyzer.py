@@ -37,7 +37,7 @@ class AnalysisResult:
 
 
 class AnalysisService:
-    def __init__(self, model: str = "qwen2.5:7b-instruct-q6_K"):
+    def __init__(self, model: str = "qwen3:14b"):
         self.model = model
 
     def analyze(self, segments: list[DiarizedSegment]) -> AnalysisResult:
@@ -88,7 +88,7 @@ class AnalysisService:
                             "num_predict": 2048,
                         },
                     },
-                    timeout=120,
+                    timeout=600,
                 )
                 resp.raise_for_status()
                 return resp.json().get("response", "")
@@ -152,7 +152,7 @@ class AnalysisService:
             return False
 
     @staticmethod
-    def check_model(model: str = "qwen2.5:7b-instruct-q6_K") -> bool:
+    def check_model(model: str = "qwen3:14b") -> bool:
         """Check if the required model is available in Ollama."""
         try:
             resp = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)

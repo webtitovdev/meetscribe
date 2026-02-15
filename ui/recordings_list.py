@@ -13,6 +13,8 @@ class RecordingCard(QFrame):
     clicked = Signal(int)
     delete_requested = Signal(int)
     rename_requested = Signal(int)
+    retranscribe_requested = Signal(int)
+    reanalyze_requested = Signal(int)
 
     def __init__(self, recording: Recording):
         super().__init__()
@@ -73,6 +75,16 @@ class RecordingCard(QFrame):
         rename_action.triggered.connect(lambda: self.rename_requested.emit(self.recording.id))
         menu.addAction(rename_action)
 
+        retranscribe_action = QAction("Перетранскрибировать", self)
+        retranscribe_action.triggered.connect(lambda: self.retranscribe_requested.emit(self.recording.id))
+        menu.addAction(retranscribe_action)
+
+        reanalyze_action = QAction("Перегенерировать анализ", self)
+        reanalyze_action.triggered.connect(lambda: self.reanalyze_requested.emit(self.recording.id))
+        menu.addAction(reanalyze_action)
+
+        menu.addSeparator()
+
         delete_action = QAction("Удалить", self)
         delete_action.triggered.connect(lambda: self.delete_requested.emit(self.recording.id))
         menu.addAction(delete_action)
@@ -82,6 +94,8 @@ class RecordingCard(QFrame):
 
 class RecordingsList(QWidget):
     recording_selected = Signal(int)
+    retranscribe_requested = Signal(int)
+    reanalyze_requested = Signal(int)
 
     def __init__(self, db: Database):
         super().__init__()
@@ -135,6 +149,8 @@ class RecordingsList(QWidget):
             card.clicked.connect(self._on_card_clicked)
             card.delete_requested.connect(self._on_delete)
             card.rename_requested.connect(self._on_rename)
+            card.retranscribe_requested.connect(self.retranscribe_requested)
+            card.reanalyze_requested.connect(self.reanalyze_requested)
             self.cards.append(card)
             self.cards_layout.addWidget(card)
 

@@ -156,7 +156,7 @@ class OllamaPage(QWizardPage):
     def __init__(self):
         super().__init__()
         self.setTitle("Ollama и LLM")
-        self.setSubTitle("Проверка Ollama и загрузка модели Qwen2.5")
+        self.setSubTitle("Проверка Ollama и загрузка модели Qwen3")
         self.model_ready = False
         self._install_worker = None
         self._model_worker = None
@@ -232,9 +232,9 @@ class OllamaPage(QWizardPage):
         models = tags_data.get("models", [])
         model_names = [m.get("name", "") for m in models]
 
-        has_qwen = any("qwen2.5" in name for name in model_names)
+        has_qwen = any("qwen3" in name for name in model_names)
         if has_qwen:
-            self.model_status.setText("Модель Qwen2.5 доступна")
+            self.model_status.setText("Модель Qwen3 доступна")
             self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #a6e3a1;")
             self.progress_bar.setVisible(False)
             self.model_ready = True
@@ -242,13 +242,13 @@ class OllamaPage(QWizardPage):
             self._start_model_download()
 
     def _start_model_download(self):
-        self.model_status.setText("Скачивание модели Qwen2.5...")
+        self.model_status.setText("Скачивание модели Qwen3...")
         self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #f9e2af;")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(True)
 
-        self._model_worker = ModelDownloadWorker("qwen2.5:7b-instruct-q6_K")
+        self._model_worker = ModelDownloadWorker("qwen3:14b")
         self._model_worker.progress.connect(lambda msg: self.model_status.setText(msg))
         self._model_worker.progress_pct.connect(self.progress_bar.setValue)
         self._model_worker.finished.connect(self._on_download_finished)
@@ -257,7 +257,7 @@ class OllamaPage(QWizardPage):
     def _on_download_finished(self, success, message):
         self.progress_bar.setVisible(False)
         if success:
-            self.model_status.setText("Модель Qwen2.5 загружена")
+            self.model_status.setText("Модель Qwen3 загружена")
             self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #a6e3a1;")
             self.model_ready = True
         else:

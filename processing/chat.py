@@ -15,7 +15,7 @@ SYSTEM_PROMPT = """Ты — ассистент для анализа запис�
 
 
 class ChatService:
-    def __init__(self, db: Database, model: str = "qwen2.5:7b-instruct-q6_K"):
+    def __init__(self, db: Database, model: str = "qwen3:14b"):
         self.db = db
         self.model = model
 
