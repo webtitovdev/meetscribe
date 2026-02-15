@@ -10,7 +10,8 @@ from PySide6.QtCore import Qt
 
 
 def setup_logging():
-    log_dir = Path.home() / "MeetScribe" / "logs"
+    from platform_utils import get_log_dir
+    log_dir = get_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     log_file = log_dir / f"meetscribe_{datetime.now().strftime('%Y%m%d')}.log"
 

@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Optional
 
 from storage.models import Recording, Segment, Analysis, ChatMessage, Word
+from platform_utils import get_data_dir
 
-DB_DIR = Path.home() / "MeetScribe"
+DB_DIR = get_data_dir()
 DB_PATH = DB_DIR / "meetscribe.db"
 
 

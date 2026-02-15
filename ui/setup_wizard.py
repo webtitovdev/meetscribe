@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import QThread, Signal
 
 from storage.database import Database
+from platform_utils import IS_MACOS, IS_WINDOWS
 
 
 class OllamaInstallWorker(QThread):
@@ -21,7 +23,8 @@ class OllamaInstallWorker(QThread):
     progress_pct = Signal(int)
     finished = Signal(bool, str)  # success, message
 
-    DOWNLOAD_URL = "https://ollama.com/download/OllamaSetup.exe"
+    DOWNLOAD_URL_WIN = "https://ollama.com/download/OllamaSetup.exe"
+    DOWNLOAD_URL_MAC = "https://ollama.com/download/Ollama-darwin.zip"
     POLL_INTERVAL = 3
     POLL_TIMEOUT = 120
 
@@ -31,11 +34,13 @@ class OllamaInstallWorker(QThread):
             self.progress.emit("Скачивание Ollama installer...")
             self.progress_pct.emit(0)
 
-            resp = requests.get(self.DOWNLOAD_URL, stream=True, timeout=60)
+            download_url = self.DOWNLOAD_URL_MAC if IS_MACOS else self.DOWNLOAD_URL_WIN
+            resp = requests.get(download_url, stream=True, timeout=60)
             resp.raise_for_status()
 
             total = int(resp.headers.get("content-length", 0))
-            installer_path = os.path.join(tempfile.gettempdir(), "OllamaSetup.exe")
+            ext = ".zip" if IS_MACOS else ".exe"
+            installer_path = os.path.join(tempfile.gettempdir(), f"OllamaSetup{ext}")
             downloaded = 0
 
             with open(installer_path, "wb") as f:
@@ -50,7 +55,15 @@ class OllamaInstallWorker(QThread):
             # --- Запуск installer ---
             self.progress.emit("Запуск установщика Ollama...")
             self.progress_pct.emit(0)
-            subprocess.Popen([installer_path], shell=False)
+            if IS_MACOS:
+                import zipfile
+                extract_dir = os.path.join(tempfile.gettempdir(), "Ollama")
+                with zipfile.ZipFile(installer_path, "r") as zf:
+                    zf.extractall(extract_dir)
+                app_path = os.path.join(extract_dir, "Ollama.app")
+                subprocess.Popen(["open", app_path])
+            else:
+                subprocess.Popen([installer_path], shell=False)
 
             # --- Ожидание запуска сервера ---
             self.progress.emit("Ожидание запуска Ollama...")
@@ -115,23 +128,23 @@ class ModelDownloadWorker(QThread):
             self.finished.emit(False, str(e))
 
 
-class CudaCheckPage(QWizardPage):
+class GpuCheckPage(QWizardPage):
     def __init__(self):
         super().__init__()
         self.setTitle("Проверка системы")
-        self.setSubTitle("Проверяем наличие GPU и CUDA")
+        self.setSubTitle("Проверка GPU")
         self._build_ui()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
 
-        self.cuda_label = QLabel("Проверка CUDA...")
-        self.cuda_label.setStyleSheet("font-size: 14px; padding: 8px;")
-        layout.addWidget(self.cuda_label)
+        self.gpu_status_label = QLabel("Проверка GPU...")
+        self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px;")
+        layout.addWidget(self.gpu_status_label)
 
-        self.gpu_label = QLabel("")
-        self.gpu_label.setStyleSheet("font-size: 13px; color: #6c7086; padding: 4px 8px;")
-        layout.addWidget(self.gpu_label)
+        self.gpu_detail_label = QLabel("")
+        self.gpu_detail_label.setStyleSheet("font-size: 13px; color: #6c7086; padding: 4px 8px;")
+        layout.addWidget(self.gpu_detail_label)
 
         layout.addStretch()
 
@@ -141,15 +154,19 @@ class CudaCheckPage(QWizardPage):
             if torch.cuda.is_available():
                 gpu_name = torch.cuda.get_device_name(0)
                 vram = torch.cuda.get_device_properties(0).total_memory / (1024**3)
-                self.cuda_label.setText("CUDA доступна")
-                self.cuda_label.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
-                self.gpu_label.setText(f"{gpu_name} ({vram:.1f} GB VRAM)")
+                self.gpu_status_label.setText("CUDA доступна")
+                self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
+                self.gpu_detail_label.setText(f"{gpu_name} ({vram:.1f} GB VRAM)")
+            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                self.gpu_status_label.setText("Apple Silicon (MPS) обнаружен")
+                self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
+                self.gpu_detail_label.setText("Whisper будет работать на CPU с int8 оптимизацией")
             else:
-                self.cuda_label.setText("CUDA недоступна — обработка будет медленной (CPU)")
-                self.cuda_label.setStyleSheet("font-size: 14px; padding: 8px; color: #f9e2af;")
+                self.gpu_status_label.setText("GPU недоступен — обработка будет на CPU")
+                self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px; color: #f9e2af;")
         except ImportError:
-            self.cuda_label.setText("PyTorch не установлен")
-            self.cuda_label.setStyleSheet("font-size: 14px; padding: 8px; color: #f38ba8;")
+            self.gpu_status_label.setText("PyTorch не установлен")
+            self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px; color: #f38ba8;")
 
 
 class OllamaPage(QWizardPage):
@@ -284,9 +301,24 @@ class AudioDevicesPage(QWizardPage):
 
         layout.addSpacing(16)
 
-        info = QLabel("Системный звук записывается автоматически\nчерез WASAPI Loopback (звук из динамиков/наушников)")
-        info.setStyleSheet("font-size: 12px; color: #a6adc8; padding: 8px;")
-        layout.addWidget(info)
+        if IS_MACOS:
+            info = QLabel(
+                "Системный звук записывается через BlackHole.\n"
+                "Установите BlackHole: https://existential.audio/blackhole/\n"
+                "Затем выберите устройство BlackHole ниже."
+            )
+            info.setStyleSheet("font-size: 12px; color: #a6adc8; padding: 8px;")
+            layout.addWidget(info)
+
+            layout.addSpacing(8)
+            layout.addWidget(QLabel("Системное аудиоустройство (BlackHole):"))
+            self.system_combo = QComboBox()
+            layout.addWidget(self.system_combo)
+        else:
+            info = QLabel("Системный звук записывается автоматически\nчерез WASAPI Loopback (звук из динамиков/наушников)")
+            info.setStyleSheet("font-size: 12px; color: #a6adc8; padding: 8px;")
+            layout.addWidget(info)
+            self.system_combo = None
 
         layout.addStretch()
 
@@ -301,6 +333,18 @@ class AudioDevicesPage(QWizardPage):
         except Exception as e:
             self.mic_combo.addItem(f"Ошибка: {e}")
 
+        if IS_MACOS and self.system_combo is not None:
+            self.system_combo.clear()
+            self.system_combo.addItem("Автоопределение", None)
+            try:
+                devices = sd.query_devices()
+                for i, dev in enumerate(devices):
+                    if dev["max_input_channels"] > 0 and "blackhole" in dev["name"].lower():
+                        host_api = sd.query_hostapis(dev["hostapi"])["name"]
+                        self.system_combo.addItem(f"{dev['name']} ({host_api})", i)
+            except Exception:
+                pass
+
 
 class SetupWizard(QWizard):
     def __init__(self, db: Database):
@@ -310,7 +354,7 @@ class SetupWizard(QWizard):
         self.setMinimumSize(600, 450)
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
 
-        self.addPage(CudaCheckPage())
+        self.addPage(GpuCheckPage())
         self.addPage(OllamaPage())
         self.addPage(AudioDevicesPage())
 
@@ -322,6 +366,12 @@ class SetupWizard(QWizard):
             mic_idx = audio_page.mic_combo.currentData()
             if mic_idx is not None:
                 self.db.set_setting("mic_device", str(mic_idx))
+
+            # Save system device on macOS (BlackHole)
+            if IS_MACOS and audio_page.system_combo is not None:
+                sys_idx = audio_page.system_combo.currentData()
+                if sys_idx is not None:
+                    self.db.set_setting("system_device", str(sys_idx))
 
         self.db.set_setting("setup_complete", "true")
         super().accept()

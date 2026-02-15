@@ -79,6 +79,7 @@ a = Analysis(
         'processing.pipeline',
         'audio.recorder',
         'audio.mixer',
+        'platform_utils',
     ],
     hookspath=[],
     hooksconfig={},

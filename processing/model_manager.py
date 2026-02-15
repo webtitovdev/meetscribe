@@ -1,5 +1,6 @@
 import threading
 import gc
+from platform_utils import get_gpu_device, clear_gpu_cache
 
 
 class ModelManager:
@@ -37,10 +38,11 @@ class ModelManager:
             return self._whisper_model
 
         from faster_whisper import WhisperModel
+        device, compute_type = get_gpu_device()
         self._whisper_model = WhisperModel(
             "large-v3-turbo",
-            device="cuda",
-            compute_type="float16",
+            device=device,
+            compute_type=compute_type,
         )
         return self._whisper_model
 
@@ -171,9 +173,4 @@ class ModelManager:
 
     def _clear_gpu(self):
         gc.collect()
-        try:
-            import torch
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-        except ImportError:
-            pass
+        clear_gpu_cache()

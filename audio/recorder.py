@@ -1,3 +1,4 @@
+import sys
 import threading
 import numpy as np
 import soundfile as sf
@@ -11,13 +12,14 @@ class AudioRecorder:
     SAMPLE_RATE = 16000
     CHANNELS = 1
 
-    def __init__(self, output_dir: str, mic_device: int | None = None):
+    def __init__(self, output_dir: str, mic_device: int | None = None, system_device: int | None = None):
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.mic_path = self.output_dir / "mic.wav"
         self.system_path = self.output_dir / "system.wav"
         self.mix_path = self.output_dir / "mix.wav"
         self.mic_device = mic_device
+        self.system_device = system_device
 
         self._recording = False
         self._mic_data: list[np.ndarray] = []
@@ -67,7 +69,14 @@ class AudioRecorder:
             print(f"Mic recording error: {e}")
 
     def _record_system(self):
-        """Record system audio via WASAPI loopback."""
+        """Record system audio — dispatches to platform-specific implementation."""
+        if sys.platform == "darwin":
+            self._record_system_macos()
+        else:
+            self._record_system_windows()
+
+    def _record_system_windows(self):
+        """Record system audio via WASAPI loopback (Windows)."""
         try:
             import pyaudiowpatch as pyaudio
 
@@ -177,6 +186,62 @@ class AudioRecorder:
                   "Install with: pip install pyaudiowpatch")
         except Exception as e:
             print(f"System audio recording error: {e}")
+            import traceback
+            traceback.print_exc()
+
+    def _record_system_macos(self):
+        """Record system audio via BlackHole virtual device (macOS)."""
+        try:
+            # Determine which device to use
+            device_id = self.system_device
+            if device_id is None:
+                # Auto-detect BlackHole
+                devices = sd.query_devices()
+                for i, dev in enumerate(devices):
+                    if "blackhole" in dev["name"].lower() and dev["max_input_channels"] > 0:
+                        device_id = i
+                        break
+
+            if device_id is None:
+                print("BlackHole not found — system audio recording disabled. "
+                      "Install BlackHole: https://existential.audio/blackhole/")
+                return
+
+            dev_info = sd.query_devices(device_id)
+            device_channels = dev_info["max_input_channels"]
+            device_rate = int(dev_info["default_samplerate"])
+            print(f"System audio device: {dev_info['name']} "
+                  f"(channels={device_channels}, rate={device_rate})")
+
+            def callback(indata, frames, time, status):
+                if self._recording:
+                    audio = indata.copy()
+                    # Convert to mono if stereo
+                    if audio.ndim > 1 and audio.shape[1] > 1:
+                        audio = audio.mean(axis=1)
+                    elif audio.ndim > 1:
+                        audio = audio[:, 0]
+                    # Resample if needed
+                    if device_rate != self.SAMPLE_RATE:
+                        ratio = self.SAMPLE_RATE / device_rate
+                        new_len = int(len(audio) * ratio)
+                        if new_len > 0:
+                            indices = np.linspace(0, len(audio) - 1, new_len)
+                            audio = np.interp(indices, np.arange(len(audio)), audio)
+                    self._system_data.append(audio.astype(np.float32))
+
+            with sd.InputStream(
+                device=device_id,
+                samplerate=device_rate,
+                channels=device_channels,
+                dtype="float32",
+                callback=callback,
+            ):
+                while self._recording:
+                    sd.sleep(100)
+
+        except Exception as e:
+            print(f"System audio recording error (macOS): {e}")
             import traceback
             traceback.print_exc()
 

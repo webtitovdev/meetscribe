@@ -1,3 +1,5 @@
+import sys
+
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QPushButton, QLabel, QComboBox, QProgressBar,
 )
@@ -7,6 +9,7 @@ from PySide6.QtGui import QShortcut, QKeySequence
 from datetime import datetime
 from storage.database import Database
 from storage.models import Recording
+from platform_utils import get_recordings_dir
 
 
 class RecordingPanel(QWidget):
@@ -27,8 +30,9 @@ class RecordingPanel(QWidget):
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._tick)
 
-        # Hotkey Ctrl+R
-        shortcut = QShortcut(QKeySequence("Ctrl+R"), self)
+        # Hotkey Ctrl+R (Cmd+R on macOS)
+        modifier = "Meta" if sys.platform == "darwin" else "Ctrl"
+        shortcut = QShortcut(QKeySequence(f"{modifier}+R"), self)
         shortcut.activated.connect(self._toggle_recording)
 
     def _build_ui(self):
@@ -66,9 +70,8 @@ class RecordingPanel(QWidget):
 
     def _start_recording(self):
         from audio.recorder import AudioRecorder
-        from pathlib import Path
 
-        rec_dir = Path.home() / "MeetScribe" / "recordings"
+        rec_dir = get_recordings_dir()
         rec_dir.mkdir(parents=True, exist_ok=True)
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -84,7 +87,7 @@ class RecordingPanel(QWidget):
         )
         self.current_recording_id = self.db.create_recording(rec)
 
-        # Start audio recorder (with saved mic device if configured)
+        # Start audio recorder (with saved devices if configured)
         mic_device = None
         mic_setting = self.db.get_setting("mic_device", "")
         if mic_setting:
@@ -92,7 +95,16 @@ class RecordingPanel(QWidget):
                 mic_device = int(mic_setting)
             except ValueError:
                 pass
-        self.recorder = AudioRecorder(str(self.audio_dir), mic_device=mic_device)
+
+        system_device = None
+        sys_setting = self.db.get_setting("system_device", "")
+        if sys_setting:
+            try:
+                system_device = int(sys_setting)
+            except ValueError:
+                pass
+
+        self.recorder = AudioRecorder(str(self.audio_dir), mic_device=mic_device, system_device=system_device)
         self.recorder.start()
 
         self.is_recording = True
