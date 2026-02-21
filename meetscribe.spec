@@ -4,6 +4,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, collect_data_files
 # CUDA DLLs from torch and ctranslate2
 torch_binaries = collect_dynamic_libs('torch')
 ctranslate2_binaries = collect_dynamic_libs('ctranslate2')
+llama_cpp_binaries = collect_dynamic_libs('llama_cpp')
 
 # Data files from packages that need them at runtime
 speechbrain_data = collect_data_files('speechbrain')
@@ -12,7 +13,7 @@ lightning_data = collect_data_files('lightning_utilities', include_py_files=True
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=torch_binaries + ctranslate2_binaries,
+    binaries=torch_binaries + ctranslate2_binaries + llama_cpp_binaries,
     datas=[
         ('resources/styles.qss', 'resources'),
     ] + speechbrain_data + lightning_data,
@@ -57,10 +58,11 @@ a = Analysis(
         'scipy.signal',
         'scipy.ndimage',
         # misc
-        'requests',
+        'llama_cpp',
         'numpy',
         'huggingface_hub',
         # internal modules (lazy imports)
+        'processing.llm_manager',
         'storage.database',
         'storage.models',
         'ui.main_window',

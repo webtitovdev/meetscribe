@@ -84,6 +84,10 @@ class ProcessingPipeline(QThread):
 
             manager = ModelManager()
 
+            # Unload LLM before loading Whisper to free GPU memory
+            from processing.llm_manager import LlmManager
+            LlmManager().unload()
+
             # Stage 1: Transcription
             self.progress.emit("Транскрибация...", -1)
             transcriber = TranscriptionService()
@@ -96,15 +100,6 @@ class ProcessingPipeline(QThread):
                 self.progress.emit("Нет речи в записи", 100)
                 self.finished.emit(self.recording_id)
                 return
-
-            # Generate descriptive title from transcript
-            try:
-                transcript_text = "\n".join(s.text for s in transcript_segments)
-                title = AnalysisService().generate_title(transcript_text)
-                rec.title = title
-                self.db.update_recording(rec)
-            except Exception as e:
-                print(f"Title generation failed, keeping default: {e}")
 
             # Stage 2: Diarization
             self.progress.emit("Анализ спикеров...", -1)
@@ -127,6 +122,15 @@ class ProcessingPipeline(QThread):
             # Save segments and words to DB
             self.progress.emit("Сохранение транскрипта...", 50)
             self.db.insert_segments_with_words(self.recording_id, diarized)
+
+            # Generate descriptive title (LLM loads after Whisper is unloaded)
+            try:
+                transcript_text = "\n".join(s.text for s in transcript_segments)
+                title = AnalysisService().generate_title(transcript_text)
+                rec.title = title
+                self.db.update_recording(rec)
+            except Exception as e:
+                print(f"Title generation failed, keeping default: {e}")
 
             # Stage 3: AI Analysis
             self.progress.emit("Генерация саммари...", -1)

@@ -1,129 +1,67 @@
-import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
-
-import requests
 import sounddevice as sd
 from PySide6.QtWidgets import (
     QWizard, QWizardPage, QVBoxLayout, QLabel,
-    QComboBox, QPushButton, QProgressBar, QHBoxLayout,
+    QComboBox, QProgressBar,
 )
 from PySide6.QtCore import QThread, Signal
 
 from storage.database import Database
-from platform_utils import IS_MACOS, IS_WINDOWS
+from platform_utils import IS_MACOS
 
 
-class OllamaInstallWorker(QThread):
-    """Скачивает и устанавливает Ollama, ждёт запуска сервера."""
+class GgufDownloadWorker(QThread):
+    """Downloads the GGUF model from HuggingFace Hub."""
     progress = Signal(str)
     progress_pct = Signal(int)
     finished = Signal(bool, str)  # success, message
 
-    DOWNLOAD_URL_WIN = "https://ollama.com/download/OllamaSetup.exe"
-    DOWNLOAD_URL_MAC = "https://ollama.com/download/Ollama-darwin.zip"
-    POLL_INTERVAL = 3
-    POLL_TIMEOUT = 120
-
     def run(self):
         try:
-            # --- Скачивание installer ---
-            self.progress.emit("Скачивание Ollama installer...")
+            from processing.llm_manager import is_model_downloaded, download_model, HF_FILENAME
+
+            if is_model_downloaded():
+                self.progress.emit("Модель уже загружена")
+                self.progress_pct.emit(100)
+                self.finished.emit(True, "Модель уже загружена")
+                return
+
+            self.progress.emit(f"Скачивание {HF_FILENAME}...")
             self.progress_pct.emit(0)
 
-            download_url = self.DOWNLOAD_URL_MAC if IS_MACOS else self.DOWNLOAD_URL_WIN
-            resp = requests.get(download_url, stream=True, timeout=60)
-            resp.raise_for_status()
+            # Patch tqdm to capture download progress
+            import tqdm
+            _original_init = tqdm.tqdm.__init__
+            _original_update = tqdm.tqdm.update
+            worker = self
 
-            total = int(resp.headers.get("content-length", 0))
-            ext = ".zip" if IS_MACOS else ".exe"
-            installer_path = os.path.join(tempfile.gettempdir(), f"OllamaSetup{ext}")
-            downloaded = 0
+            def _patched_init(self_tqdm, *args, **kwargs):
+                _original_init(self_tqdm, *args, **kwargs)
+                self_tqdm._worker_ref = worker
 
-            with open(installer_path, "wb") as f:
-                for chunk in resp.iter_content(chunk_size=1024 * 256):
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if total > 0:
-                        pct = int(downloaded / total * 100)
-                        self.progress_pct.emit(pct)
-                        self.progress.emit(f"Скачивание Ollama: {pct}%")
+            def _patched_update(self_tqdm, n=1):
+                _original_update(self_tqdm, n)
+                if self_tqdm.total and self_tqdm.total > 0:
+                    pct = int(self_tqdm.n / self_tqdm.total * 100)
+                    self_tqdm._worker_ref.progress_pct.emit(pct)
+                    size_gb = self_tqdm.total / (1024**3)
+                    done_gb = self_tqdm.n / (1024**3)
+                    self_tqdm._worker_ref.progress.emit(
+                        f"Скачивание модели: {done_gb:.1f} / {size_gb:.1f} ГБ ({pct}%)"
+                    )
 
-            # --- Запуск installer ---
-            self.progress.emit("Запуск установщика Ollama...")
-            self.progress_pct.emit(0)
-            if IS_MACOS:
-                import zipfile
-                extract_dir = os.path.join(tempfile.gettempdir(), "Ollama")
-                with zipfile.ZipFile(installer_path, "r") as zf:
-                    zf.extractall(extract_dir)
-                app_path = os.path.join(extract_dir, "Ollama.app")
-                subprocess.Popen(["open", app_path])
-            else:
-                subprocess.Popen([installer_path], shell=False)
+            tqdm.tqdm.__init__ = _patched_init
+            tqdm.tqdm.update = _patched_update
 
-            # --- Ожидание запуска сервера ---
-            self.progress.emit("Ожидание запуска Ollama...")
-            elapsed = 0
-            while elapsed < self.POLL_TIMEOUT:
-                time.sleep(self.POLL_INTERVAL)
-                elapsed += self.POLL_INTERVAL
-                pct = min(int(elapsed / self.POLL_TIMEOUT * 100), 99)
-                self.progress_pct.emit(pct)
-                try:
-                    r = requests.get("http://localhost:11434/api/tags", timeout=3)
-                    if r.status_code == 200:
-                        self.progress_pct.emit(100)
-                        self.finished.emit(True, "Ollama установлена и запущена")
-                        return
-                except Exception:
-                    pass
+            try:
+                download_model()
+            finally:
+                tqdm.tqdm.__init__ = _original_init
+                tqdm.tqdm.update = _original_update
 
-            self.finished.emit(False, "Таймаут ожидания запуска Ollama (120 сек)")
-        except Exception as e:
-            self.finished.emit(False, str(e))
-
-
-class ModelDownloadWorker(QThread):
-    progress = Signal(str)
-    progress_pct = Signal(int)
-    finished = Signal(bool, str)  # success, message
-
-    def __init__(self, model_name: str):
-        super().__init__()
-        self.model_name = model_name
-
-    def run(self):
-        try:
-            self.progress.emit(f"Скачивание {self.model_name}...")
-            self.progress_pct.emit(0)
-            resp = requests.post(
-                "http://localhost:11434/api/pull",
-                json={"name": self.model_name, "stream": True},
-                stream=True,
-                timeout=600,
-            )
-            resp.raise_for_status()
-
-            for line in resp.iter_lines():
-                if line:
-                    data = json.loads(line)
-                    status = data.get("status", "")
-                    if "pulling" in status:
-                        total = data.get("total", 0)
-                        completed = data.get("completed", 0)
-                        if total > 0:
-                            pct = int(completed / total * 100)
-                            self.progress_pct.emit(pct)
-                            self.progress.emit(f"Скачивание модели: {pct}%")
-                    elif status == "success":
-                        self.progress_pct.emit(100)
-                        self.progress.emit("Модель загружена!")
-
+            self.progress_pct.emit(100)
+            self.progress.emit("Модель загружена!")
             self.finished.emit(True, "Модель успешно загружена")
+
         except Exception as e:
             self.finished.emit(False, str(e))
 
@@ -169,26 +107,24 @@ class GpuCheckPage(QWizardPage):
             self.gpu_status_label.setStyleSheet("font-size: 14px; padding: 8px; color: #f38ba8;")
 
 
-class OllamaPage(QWizardPage):
+class ModelPage(QWizardPage):
     def __init__(self):
         super().__init__()
-        self.setTitle("Ollama и LLM")
-        self.setSubTitle("Проверка Ollama и загрузка модели Qwen3")
-        self.model_ready = False
-        self._install_worker = None
-        self._model_worker = None
+        self.setTitle("Языковая модель (LLM)")
+        self.setSubTitle("Загрузка модели для анализа встреч")
+        self._download_worker = None
         self._build_ui()
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
 
-        self.ollama_status = QLabel("Проверка Ollama...")
-        self.ollama_status.setStyleSheet("font-size: 14px; padding: 8px;")
-        layout.addWidget(self.ollama_status)
-
-        self.model_status = QLabel("")
-        self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px;")
+        self.model_status = QLabel("Проверка модели...")
+        self.model_status.setStyleSheet("font-size: 14px; padding: 8px;")
         layout.addWidget(self.model_status)
+
+        self.detail_label = QLabel("")
+        self.detail_label.setStyleSheet("font-size: 13px; padding: 4px 8px;")
+        layout.addWidget(self.detail_label)
 
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 100)
@@ -199,87 +135,40 @@ class OllamaPage(QWizardPage):
         layout.addStretch()
 
     def initializePage(self):
-        self._check_ollama()
+        from processing.llm_manager import is_model_downloaded
 
-    def _check_ollama(self):
-        try:
-            resp = requests.get("http://localhost:11434/api/tags", timeout=5)
-            if resp.status_code == 200:
-                self.ollama_status.setText("Ollama запущена")
-                self.ollama_status.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
-                self._check_model(resp.json())
-            else:
-                self._start_ollama_install()
-        except Exception:
-            self._start_ollama_install()
-
-    def _start_ollama_install(self):
-        self.ollama_status.setText("Ollama не найдена — устанавливаем...")
-        self.ollama_status.setStyleSheet("font-size: 14px; padding: 8px; color: #f9e2af;")
-        self.model_status.setText("Скачивание установщика...")
-        self.progress_bar.setRange(0, 100)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setVisible(True)
-
-        self._install_worker = OllamaInstallWorker()
-        self._install_worker.progress.connect(lambda msg: self.model_status.setText(msg))
-        self._install_worker.progress_pct.connect(self.progress_bar.setValue)
-        self._install_worker.finished.connect(self._on_install_finished)
-        self._install_worker.start()
-
-    def _on_install_finished(self, success, message):
-        if success:
-            self.ollama_status.setText("Ollama установлена и запущена")
-            self.ollama_status.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
-            self.progress_bar.setValue(0)
-            # Проверяем модель после успешной установки
-            try:
-                resp = requests.get("http://localhost:11434/api/tags", timeout=5)
-                self._check_model(resp.json())
-            except Exception:
-                self._start_model_download()
-        else:
-            self.ollama_status.setText("Ошибка установки Ollama")
-            self.ollama_status.setStyleSheet("font-size: 14px; padding: 8px; color: #f38ba8;")
-            self.model_status.setText(f"Ошибка: {message}")
-            self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #f38ba8;")
+        if is_model_downloaded():
+            self.model_status.setText("Модель Qwen3 загружена")
+            self.model_status.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
+            self.detail_label.setText("")
             self.progress_bar.setVisible(False)
-
-    def _check_model(self, tags_data):
-        models = tags_data.get("models", [])
-        model_names = [m.get("name", "") for m in models]
-
-        has_qwen = any("qwen3" in name for name in model_names)
-        if has_qwen:
-            self.model_status.setText("Модель Qwen3 доступна")
-            self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #a6e3a1;")
-            self.progress_bar.setVisible(False)
-            self.model_ready = True
         else:
-            self._start_model_download()
+            self._start_download()
 
-    def _start_model_download(self):
+    def _start_download(self):
         self.model_status.setText("Скачивание модели Qwen3...")
-        self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #f9e2af;")
+        self.model_status.setStyleSheet("font-size: 14px; padding: 8px; color: #f9e2af;")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(True)
 
-        self._model_worker = ModelDownloadWorker("qwen3:14b")
-        self._model_worker.progress.connect(lambda msg: self.model_status.setText(msg))
-        self._model_worker.progress_pct.connect(self.progress_bar.setValue)
-        self._model_worker.finished.connect(self._on_download_finished)
-        self._model_worker.start()
+        self._download_worker = GgufDownloadWorker()
+        self._download_worker.progress.connect(lambda msg: self.detail_label.setText(msg))
+        self._download_worker.progress_pct.connect(self.progress_bar.setValue)
+        self._download_worker.finished.connect(self._on_download_finished)
+        self._download_worker.start()
 
     def _on_download_finished(self, success, message):
         self.progress_bar.setVisible(False)
         if success:
             self.model_status.setText("Модель Qwen3 загружена")
-            self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #a6e3a1;")
-            self.model_ready = True
+            self.model_status.setStyleSheet("font-size: 14px; padding: 8px; color: #a6e3a1;")
+            self.detail_label.setText("")
         else:
-            self.model_status.setText(f"Ошибка загрузки модели: {message}")
-            self.model_status.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #f38ba8;")
+            self.model_status.setText("Ошибка загрузки модели")
+            self.model_status.setStyleSheet("font-size: 14px; padding: 8px; color: #f38ba8;")
+            self.detail_label.setText(f"Ошибка: {message}")
+            self.detail_label.setStyleSheet("font-size: 13px; padding: 4px 8px; color: #f38ba8;")
 
     def isComplete(self):
         return True  # Allow proceeding even without model
@@ -355,7 +244,7 @@ class SetupWizard(QWizard):
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
 
         self.addPage(GpuCheckPage())
-        self.addPage(OllamaPage())
+        self.addPage(ModelPage())
         self.addPage(AudioDevicesPage())
 
     def accept(self):

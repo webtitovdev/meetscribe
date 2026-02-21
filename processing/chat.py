@@ -1,10 +1,8 @@
 import json
-import requests
 from typing import Generator
 
 from storage.database import Database
-
-OLLAMA_URL = "http://localhost:11434"
+from processing.llm_manager import LlmManager
 
 SYSTEM_PROMPT = """Ты — ассистент для анализа записей встреч. Отвечай на русском языке.
 
@@ -15,9 +13,9 @@ SYSTEM_PROMPT = """Ты — ассистент для анализа запис�
 
 
 class ChatService:
-    def __init__(self, db: Database, model: str = "qwen3:14b"):
+    def __init__(self, db: Database):
         self.db = db
-        self.model = model
+        self._llm = LlmManager()
 
     def ask_streaming(self, recording_id: int, question: str) -> Generator[str, None, None]:
         """Ask a question about a recording, streaming the response token by token."""
@@ -31,31 +29,7 @@ class ChatService:
         messages.append({"role": "user", "content": question})
 
         try:
-            resp = requests.post(
-                f"{OLLAMA_URL}/api/chat",
-                json={
-                    "model": self.model,
-                    "messages": messages,
-                    "stream": True,
-                    "options": {
-                        "temperature": 0.4,
-                        "num_predict": 1024,
-                    },
-                },
-                stream=True,
-                timeout=120,
-            )
-            resp.raise_for_status()
-
-            for line in resp.iter_lines():
-                if line:
-                    data = json.loads(line)
-                    token = data.get("message", {}).get("content", "")
-                    if token:
-                        yield token
-                    if data.get("done", False):
-                        break
-
+            yield from self._llm.chat_streaming(messages, temperature=0.4, max_tokens=1024)
         except Exception as e:
             yield f"\n\n[Ошибка: {e}]"
 
@@ -129,7 +103,7 @@ class ChatService:
         return full_text
 
     def _build_history(self, recording_id: int) -> list[dict]:
-        """Build chat history for Ollama messages format."""
+        """Build chat history for messages format."""
         history = self.db.get_chat_history(recording_id)
         # Keep last 10 messages to avoid context overflow
         recent = history[-10:] if len(history) > 10 else history

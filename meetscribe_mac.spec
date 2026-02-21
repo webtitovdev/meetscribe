@@ -1,14 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 # Data files from packages that need them at runtime
 speechbrain_data = collect_data_files('speechbrain')
 lightning_data = collect_data_files('lightning_utilities', include_py_files=True)
+llama_cpp_binaries = collect_dynamic_libs('llama_cpp')
 
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=[],
+    binaries=llama_cpp_binaries,
     datas=[
         ('resources/styles.qss', 'resources'),
     ] + speechbrain_data + lightning_data,
@@ -50,10 +51,11 @@ a = Analysis(
         'scipy.signal',
         'scipy.ndimage',
         # misc
-        'requests',
+        'llama_cpp',
         'numpy',
         'huggingface_hub',
         # internal modules (lazy imports)
+        'processing.llm_manager',
         'platform_utils',
         'storage.database',
         'storage.models',

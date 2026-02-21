@@ -37,6 +37,10 @@ class ModelManager:
         if self._whisper_model is not None:
             return self._whisper_model
 
+        # Unload LLM first to free GPU memory
+        from processing.llm_manager import LlmManager
+        LlmManager().unload()
+
         from faster_whisper import WhisperModel
         device, compute_type = get_gpu_device()
         self._whisper_model = WhisperModel(

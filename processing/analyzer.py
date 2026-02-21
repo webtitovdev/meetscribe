@@ -1,9 +1,7 @@
 import json
-import requests
 from dataclasses import dataclass
 from processing.diarizer import DiarizedSegment
-
-OLLAMA_URL = "http://localhost:11434"
+from processing.llm_manager import LlmManager
 
 SYSTEM_PROMPT = """Ты — ассистент для анализа записей деловых встреч. Отвечай строго на русском языке.
 
@@ -37,8 +35,8 @@ class AnalysisResult:
 
 
 class AnalysisService:
-    def __init__(self, model: str = "qwen3:14b"):
-        self.model = model
+    def __init__(self):
+        self._llm = LlmManager()
 
     def analyze(self, segments: list[DiarizedSegment]) -> AnalysisResult:
         """Analyze transcript segments and produce structured summary."""
@@ -46,7 +44,7 @@ class AnalysisService:
 
         prompt = f"Вот транскрипт встречи:\n\n{transcript_text}\n\nСгенерируй структурированный анализ."
 
-        response = self._query_ollama(prompt)
+        response = self._query_llm(prompt)
         return self._parse_response(response)
 
     def generate_title(self, transcript_text: str) -> str:
@@ -57,7 +55,7 @@ class AnalysisService:
             "Придумай очень короткое название (3-5 слов) для этой записи. "
             "Ответь ТОЛЬКО названием, без кавычек и пояснений."
         )
-        resp = self._query_ollama(prompt, retries=1)
+        resp = self._query_llm(prompt)
         title = resp.strip().strip('"\'').split('\n')[0]
         return title[:60] if title else "Без названия"
 
@@ -73,30 +71,8 @@ class AnalysisService:
         s = int(seconds) % 60
         return f"{m:02d}:{s:02d}"
 
-    def _query_ollama(self, prompt: str, retries: int = 3) -> str:
-        for attempt in range(retries):
-            try:
-                resp = requests.post(
-                    f"{OLLAMA_URL}/api/generate",
-                    json={
-                        "model": self.model,
-                        "prompt": prompt,
-                        "system": SYSTEM_PROMPT,
-                        "stream": False,
-                        "options": {
-                            "temperature": 0.3,
-                            "num_predict": 2048,
-                        },
-                    },
-                    timeout=600,
-                )
-                resp.raise_for_status()
-                return resp.json().get("response", "")
-            except Exception as e:
-                if attempt == retries - 1:
-                    raise RuntimeError(f"Ollama request failed after {retries} attempts: {e}")
-                import time
-                time.sleep(2)
+    def _query_llm(self, prompt: str) -> str:
+        return self._llm.generate(prompt, system=SYSTEM_PROMPT, temperature=0.3, max_tokens=2048)
 
     def _parse_response(self, response: str) -> AnalysisResult:
         """Parse LLM response into structured result."""
@@ -141,24 +117,3 @@ class AnalysisService:
             decisions=data.get("decisions", []),
             action_items=data.get("action_items", []),
         )
-
-    @staticmethod
-    def check_ollama() -> bool:
-        """Check if Ollama is running and accessible."""
-        try:
-            resp = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
-            return resp.status_code == 200
-        except Exception:
-            return False
-
-    @staticmethod
-    def check_model(model: str = "qwen3:14b") -> bool:
-        """Check if the required model is available in Ollama."""
-        try:
-            resp = requests.get(f"{OLLAMA_URL}/api/tags", timeout=5)
-            if resp.status_code != 200:
-                return False
-            models = resp.json().get("models", [])
-            return any(m.get("name", "").startswith(model.split(":")[0]) for m in models)
-        except Exception:
-            return False

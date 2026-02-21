@@ -18,3 +18,4 @@ logs/
 installer_output/
 nul
 =0.0.15
+*.gguf
